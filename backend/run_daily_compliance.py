@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
 
-def main():
+def run():
     p=argparse.ArgumentParser(description=__doc__)
     for name in ('orders-root','history','allocation-root','archive-root'):
         p.add_argument('--'+name,type=Path,required=True)
@@ -35,6 +35,14 @@ def main():
         f.write('FINAL STATUS: '+('FAILED' if failed else 'WARNING' if warning else 'OK')+'\n')
     print(log)
     return 1 if failed else 2 if warning else 0
+
+def main():
+    from execution_lock import execution_lock
+    try:
+        with execution_lock(): return run()
+    except RuntimeError as exc:
+        print(str(exc),file=sys.stderr)
+        return 3
 
 if __name__=='__main__':
     sys.exit(main())
