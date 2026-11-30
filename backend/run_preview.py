@@ -1,6 +1,7 @@
 """Local preview: reads synced files, never writes to compliance folders."""
 import argparse
 import hashlib
+import time
 import re
 import subprocess
 import sys
@@ -26,7 +27,16 @@ def discover(root, cutoff):
             day = datetime.strptime(m.group(1), fmt).date()
             if not eligible_order_date(day, cutoff):
                 continue
-            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            for attempt in range(3):
+                try:
+                    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+                    break
+                except OSError as exc:
+                    print(f"ORDER READ FAILED | {path} | attempt {attempt+1}/3 | {exc}", flush=True)
+                    if attempt == 2:
+                        raise RuntimeError(f"Cannot read original order workbook: {path}") from exc
+                    time.sleep(3)
+
             key = path.name.casefold()
             if key in names and names[key] != digest:
                 raise ValueError("Conflicting versions: " + path.name)
