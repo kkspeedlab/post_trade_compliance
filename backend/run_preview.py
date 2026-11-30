@@ -66,7 +66,7 @@ def main():
     extra = ["--archive-root", str(a.archive_root)] if a.archive_root else []
     if a.archive:
         extra.append("--archive")
-    subprocess.run([sys.executable, str(Path(__file__).with_name("post_trade_reconcile.py")),
+    subprocess.run([sys.executable, "-X", "utf8", str(Path(__file__).with_name("post_trade_reconcile.py")),
         "--orders", *map(str, files), "--history", str(a.history),
         "--as-of", a.as_of.isoformat(), "--output", str(a.output), *extra], check=True)
 
