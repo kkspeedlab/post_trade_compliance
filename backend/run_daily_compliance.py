@@ -20,6 +20,7 @@ def main():
         ('Investment Restrictions',['backend/investment_restrictions.py','--allocation-root',str(a.allocation_root),'--archive-root',str(a.archive_root),'--archive'])
     ]
     failed=False
+    warning=False
     with log.open('w',encoding='utf-8') as f:
         for name,args in jobs:
             f.write(f"\n=== {name} ===\n");f.flush()
@@ -29,10 +30,11 @@ def main():
             except Exception as exc:
                 f.write(str(exc)+'\n');code=1
             f.write(f"Exit code: {code}\n");f.flush()
-            failed |= code!=0
-        f.write('FINAL STATUS: '+('FAILED' if failed else 'OK')+'\n')
+            warning |= name=='Trade Reconciliation' and code==2
+            failed |= code!=0 and not (name=='Trade Reconciliation' and code==2)
+        f.write('FINAL STATUS: '+('FAILED' if failed else 'WARNING' if warning else 'OK')+'\n')
     print(log)
-    return int(failed)
+    return 1 if failed else 2 if warning else 0
 
 if __name__=='__main__':
     sys.exit(main())
