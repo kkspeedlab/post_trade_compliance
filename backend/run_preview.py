@@ -13,6 +13,7 @@ def discover(root, cutoff):
     seen = set()
     names = {}
     result = []
+    unreadable = []
     for month in sorted(root.iterdir()):
         if not month.is_dir() or not re.fullmatch(r"20\d{2}-\d{2}-[A-Za-z]{3}", month.name):
             continue
@@ -27,6 +28,7 @@ def discover(root, cutoff):
             day = datetime.strptime(m.group(1), fmt).date()
             if not eligible_order_date(day, cutoff):
                 continue
+            digest = None
             for attempt in range(3):
                 try:
                     digest = hashlib.sha256(path.read_bytes()).hexdigest()
@@ -34,9 +36,14 @@ def discover(root, cutoff):
                 except OSError as exc:
                     print(f"ORDER READ FAILED | {path} | attempt {attempt+1}/3 | {exc}", flush=True)
                     if attempt == 2:
-                        raise RuntimeError(f"Cannot read original order workbook: {path}") from exc
+                        bank = "UBS" if fmt == "%Y%m%d" else "HSBC"
+                        unreadable.append(f"{bank}:{day.isoformat()}")
+                        print(f"WARNING | deferred unreadable workbook: {path}", flush=True)
+                        break
                     time.sleep(3)
 
+            if digest is None:
+                continue
             key = path.name.casefold()
             if key in names and names[key] != digest:
                 raise ValueError("Conflicting versions: " + path.name)
@@ -44,7 +51,7 @@ def discover(root, cutoff):
             if digest not in seen:
                 seen.add(digest)
                 result.append(path)
-    return result
+    return result, unreadable
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
@@ -60,14 +67,14 @@ def main():
         p.error("--archive requires --archive-root")
     if not a.orders_root.is_dir() or not a.history.is_file():
         p.error("Order folder or bank history is missing")
-    files = discover(a.orders_root, a.as_of)
+    files, unreadable = discover(a.orders_root, a.as_of)
     print("Eligible unique workbooks:", len(files), flush=True)
     for f in files:
         print(f, flush=True)
     if a.list_only:
-        return
+        return 2 if unreadable else 0
     if not files and not (a.archive and Path('private/reconciliation.sqlite3').is_file()):
-        return
+        return 2 if unreadable else 0
     # Preview output only; do not use the live compliance archive.
     if any(part.casefold() == "rm-204 investment controlling" for part in a.output.resolve().parts):
         p.error("Preview must not write into the compliance archive")
@@ -76,9 +83,15 @@ def main():
     extra = ["--archive-root", str(a.archive_root)] if a.archive_root else []
     if a.archive:
         extra.append("--archive")
+    for item in sorted(set(unreadable)):
+        extra.extend(['--unreadable', item])
     subprocess.run([sys.executable, "-X", "utf8", str(Path(__file__).with_name("post_trade_reconcile.py")),
         "--orders", *map(str, files), "--history", str(a.history),
         "--as-of", a.as_of.isoformat(), "--output", str(a.output), *extra], check=True)
+    if unreadable:
+        print("WARNING — incomplete order discovery; affected reports deferred", flush=True)
+        return 2
+    return 0
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
