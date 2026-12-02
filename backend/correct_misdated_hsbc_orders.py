@@ -29,7 +29,13 @@ def main():
             from collections import Counter
             def signature(o): return (o['account'],o['key'],o['side'],o['quantity'])
             if Counter(signature(o) for i,p,o in bad)!=Counter(signature(o) for o in good): raise ValueError('Instructions differ; no changes made')
-            if db.execute("SELECT 1 FROM report_register WHERE day='2026-11-30' LIMIT 1").fetchone(): raise ValueError('Existing report requires manual review')
+            from pypdf import PdfReader
+            for account,pdf in db.execute("SELECT account,pdf FROM report_register WHERE day='2026-11-30'"):
+                if account not in {'ADV','ELE','ENV'}: raise ValueError('Unexpected registered account: '+account)
+                text=' '.join(page.extract_text() or '' for page in PdfReader(pdf).pages).casefold()
+                if 'eq_upload_all_accts_20261130.xlsx' not in text or 'hsbc' in text or 'multistextemplate' in text or 'order date: 2026-11-30' not in text:
+                    raise ValueError('Existing report requires manual review: '+pdf)
+                print('PRESERVE verified UBS-only report:',pdf)
             for i,p,o in bad: print(i,o['account'],o['instrument'],o['quantity'])
             if not a.apply:
                 print('PREVIEW: 12 incorrect orders identified; no changes made');return
