@@ -50,19 +50,22 @@ def extract(path,day):
             a=rows(w,'Allocation'); d=rows(w,'Derivatives allocation'); c=rows(w,'Currency Allocation')
             result={}
             for account in ACCOUNTS:
-                checks=[]
-                for name in CLASSES:
-                    r=one(a,account,'Asset Class',name)
-                    if r['Status'] not in ('PASS','FAIL'): raise ValueError('Missing allocation status')
-                    checks.append(check(name,r['Combined % NAV'],r['Min %'],r['Max %'],r['Status']))
-                r=one(d,account)
-                if r['Status'] not in ('PASS','FAIL') or number(r['Account NAV EUR'])<=0: raise ValueError('Invalid derivative check')
-                checks.append(check('Derivatives gross notional',r['Exposure % NAV'],0,r['Limit %'],r['Status']))
-                eur=one(c,account,'Currency','EUR')
-                total=one(c,account,'Currency','TOTAL')
-                if abs(number(total['Combined % NAV'])-1)>1e-6: raise ValueError('Currency total not 100%')
-                checks.append(check('Foreign currencies',1-number(eur['Combined % NAV']),0,.7))
-                result[account]=checks
+                try:
+                    checks=[]
+                    for name in CLASSES:
+                        r=one(a,account,'Asset Class',name)
+                        if r['Status'] not in ('PASS','FAIL'): raise ValueError('Missing allocation status')
+                        checks.append(check(name,r['Combined % NAV'],r['Min %'],r['Max %'],r['Status']))
+                    r=one(d,account)
+                    if r['Status'] not in ('PASS','FAIL') or number(r['Account NAV EUR'])<=0: raise ValueError('Invalid derivative check: status='+str(r['Status'])+'; '+str(r.get('Review Notes') or ''))
+                    checks.append(check('Derivatives gross notional',r['Exposure % NAV'],0,r['Limit %'],r['Status']))
+                    eur=one(c,account,'Currency','EUR')
+                    total=one(c,account,'Currency','TOTAL')
+                    if abs(number(total['Combined % NAV'])-1)>1e-6: raise ValueError('Currency total not 100%')
+                    checks.append(check('Foreign currencies',1-number(eur['Combined % NAV']),0,.7))
+                    result[account]=checks
+                except (ValueError, KeyError) as exc:
+                    result[account]=str(exc)
             return result
         finally: w.close()
 
@@ -106,9 +109,19 @@ def main():
         Path('private').mkdir(exist_ok=True)
         db=sqlite3.connect('private/investment_restrictions.sqlite3')
         db.execute('CREATE TABLE IF NOT EXISTS reports (day TEXT, account TEXT, fingerprint TEXT, pdf TEXT, PRIMARY KEY(day,account))')
+    deferred=0
     for day,path in sorted(files.items()):
-        results=extract(path,day)
+        try:
+            results=extract(path,day)
+        except (ValueError, KeyError, OSError) as exc:
+            print(day,'DEFER — workbook:',exc)
+            deferred+=len(ACCOUNTS)
+            continue
         for account,checks in results.items():
+            if isinstance(checks,str):
+                print(day,account,'DEFER —',checks)
+                deferred+=1
+                continue
             fp=hashlib.sha256(json.dumps(checks).encode()).hexdigest()
             if db:
                 prior=db.execute('SELECT fingerprint,pdf FROM reports WHERE day=? AND account=?',(str(day),account)).fetchone()
@@ -128,5 +141,7 @@ def main():
                 out=dest
             print(day,account,'FAIL' if any(r[-1]=='FAIL' for r in checks) else 'PASS',out)
     if db: db.close()
+    print('Deferred account/date checks:',deferred)
+    if deferred: raise SystemExit(2)
 
 if __name__=='__main__': main()
