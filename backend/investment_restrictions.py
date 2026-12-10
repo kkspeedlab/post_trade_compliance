@@ -5,6 +5,7 @@ import json
 import math
 import re
 import sqlite3
+import time
 from datetime import date, datetime
 from pathlib import Path
 from openpyxl import load_workbook
@@ -126,11 +127,15 @@ def main():
             if db:
                 prior=db.execute('SELECT fingerprint,pdf FROM reports WHERE day=? AND account=?',(str(day),account)).fetchone()
                 if prior and prior[0]==fp and Path(prior[1]).is_file(): print(day,account,'SKIP — unchanged');continue
-            now=datetime.now()
             folder=a.output/str(day)
             folder.mkdir(parents=True,exist_ok=True)
-            name=f"{account}_Investment_Restrictions_{now.strftime('%Y_%m_%d_%H.%M.%S')}.pdf"
-            out=folder/name
+            target=a.archive_root/(day.strftime('%Y-%m-')+MONTHS[day.month-1])/'Investment Restrictions'/account if db else None
+            while True:
+                now=datetime.now()
+                name=f"{account}_Investment_Restrictions_{now.strftime('%Y_%m_%d_%H.%M.%S')}.pdf"
+                out=folder/name
+                if not out.exists() and (target is None or not (target/name).exists()): break
+                time.sleep(0.1)
             render(out,account,day,checks,now)
             if db:
                 target=a.archive_root/(day.strftime('%Y-%m-')+MONTHS[day.month-1])/'Investment Restrictions'/account
