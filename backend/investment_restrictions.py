@@ -5,7 +5,6 @@ import json
 import math
 import re
 import sqlite3
-import time
 from datetime import date, datetime
 from pathlib import Path
 from openpyxl import load_workbook
@@ -130,12 +129,13 @@ def main():
             folder=a.output/str(day)
             folder.mkdir(parents=True,exist_ok=True)
             target=a.archive_root/(day.strftime('%Y-%m-')+MONTHS[day.month-1])/'Investment Restrictions'/account if db else None
-            while True:
-                now=datetime.now()
-                name=f"{account}_Investment_Restrictions_{now.strftime('%Y_%m_%d_%H.%M.%S')}.pdf"
-                out=folder/name
-                if not out.exists() and (target is None or not (target/name).exists()): break
-                time.sleep(0.1)
+            now=datetime.now()
+            name=f"{account}_Investment_Restrictions_{day.strftime('%Y_%m_%d')}.pdf"
+            out=folder/name
+            if target is not None and (target/name).exists():
+                print(day,account,'DEFER — existing valuation-date PDF differs or is unregistered; review required')
+                deferred+=1
+                continue
             render(out,account,day,checks,now)
             if db:
                 target=a.archive_root/(day.strftime('%Y-%m-')+MONTHS[day.month-1])/'Investment Restrictions'/account
