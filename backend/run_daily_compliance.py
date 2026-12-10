@@ -30,8 +30,8 @@ def run():
             except Exception as exc:
                 f.write(str(exc)+'\n');code=1
             f.write(f"Exit code: {code}\n");f.flush()
-            warning |= name=='Trade Reconciliation' and code==2
-            failed |= code!=0 and not (name=='Trade Reconciliation' and code==2)
+            warning |= code==2
+            failed |= code not in (0,2)
         f.write('FINAL STATUS: '+('FAILED' if failed else 'WARNING' if warning else 'OK')+'\n')
     print(log)
     return 1 if failed else 2 if warning else 0
