@@ -62,7 +62,10 @@ def main():
     p.add_argument("--list-only", action="store_true")
     p.add_argument("--archive-root", type=Path)
     p.add_argument("--archive", action="store_true", help="Save completed reports to the compliance archive")
+    p.add_argument("--register-only", action="store_true")
     a = p.parse_args()
+    if a.archive and a.register_only:
+        p.error("Choose archive or register-only")
     if a.archive and not a.archive_root:
         p.error("--archive requires --archive-root")
     if not a.orders_root.is_dir() or not a.history.is_file():
@@ -83,6 +86,8 @@ def main():
     extra = ["--archive-root", str(a.archive_root)] if a.archive_root else []
     if a.archive:
         extra.append("--archive")
+    if a.register_only:
+        extra.append("--register-only")
     for item in sorted(set(unreadable)):
         extra.extend(['--unreadable', item])
     subprocess.run([sys.executable, "-X", "utf8", str(Path(__file__).with_name("post_trade_reconcile.py")),
