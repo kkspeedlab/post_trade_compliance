@@ -63,7 +63,9 @@ def main():
     p.add_argument("--archive-root", type=Path)
     p.add_argument("--archive", action="store_true", help="Save completed reports to the compliance archive")
     p.add_argument("--register-only", action="store_true")
+    p.add_argument('--revise-day')
     a = p.parse_args()
+    if a.revise_day and (not a.archive or a.revise_day!='2026-11-24'): p.error('Revision requires archive and approved date')
     if a.archive and a.register_only:
         p.error("Choose archive or register-only")
     if a.archive and not a.archive_root:
@@ -86,6 +88,8 @@ def main():
     extra = ["--archive-root", str(a.archive_root)] if a.archive_root else []
     if a.archive:
         extra.append("--archive")
+    if a.revise_day:
+        extra.extend(['--revise-day',a.revise_day])
     if a.register_only:
         extra.append("--register-only")
     for item in sorted(set(unreadable)):
