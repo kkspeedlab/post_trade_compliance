@@ -146,7 +146,7 @@ def main():
         story=[Paragraph('RM-204 | Trade Reconciliation — '+account,styles['Title']),Paragraph('Order date: '+day+' | Report cutoff: '+a.as_of+' | Generated: '+datetime.now().strftime('%d/%m/%Y %H:%M:%S'),styles['Normal']),Spacer(1,12),Paragraph('1. Original order instructions',styles['Heading2'])]
         for bank,source in sorted(set((o['bank'],o['source']) for o in oo)):
             bb=[o for o in oo if o['bank']==bank and o['source']==source]; headers=list(bb[0]['original']);story.extend([Paragraph(bank+' | '+escape(bb[0]['source']),styles['Heading3']),table([headers]+[[o['original'].get(h) for h in headers] for o in bb],[740/len(headers)]*len(headers)),Spacer(1,12)])
-        story.extend([PageBreak(),Paragraph('2. Post-trade results — '+account,styles['Heading2']),Paragraph('Bank evidence: '+escape(a.history.name),styles['Normal']),Spacer(1,10),table([['Bank','Order date','Instrument','Ordered','Executed','Outstanding','Status','Review']]+[[o['bank'],o['day'],o['instrument'],o['quantity'],o['executed'],o['quantity']-o['executed'],o['status'],o['review']] for o in oo],[45,65,100,55,55,65,100,255]),Spacer(1,12),Paragraph('Individual bank execution evidence',styles['Heading3'])]); fields=['Bank','ISIN','Trade Date','Reporting Date','Settlement Date','Buy/Sell','Quantity','Price','Price Currency','Trade Reference'];story.append(table([fields]+[[t[f] for f in fields] for o in oo for t in o['matches']],[45,100,70,70,75,45,55,60,55,165]));story.append(Paragraph('Settlement dates are bank-reported; independent settlement confirmation is not inferred. Matching uses bank, account, instrument, side and dates, not a shared order ID.',styles['BodyText']));folder=a.output/day;folder.mkdir(parents=True,exist_ok=True);out=folder/f'{account}_Trade_Reconciliation_{stamp}.pdf';SimpleDocTemplate(str(out),pagesize=landscape(A4),leftMargin=40,rightMargin=40,topMargin=35,bottomMargin=35).build(story)
+        story.extend([PageBreak(),Paragraph('2. Post-trade results — '+account,styles['Heading2']),Paragraph('Bank evidence: '+escape(a.history.name),styles['Normal']),Spacer(1,10),table([['Bank','Order date','Instrument','Ordered','Executed','Outstanding','Status','Review']]+[[o['bank'],o['day'],o['instrument'],o['quantity'],o['executed'],o['quantity']-o['executed'],o['status'],o['review']] for o in oo],[45,65,100,55,55,65,100,255]),Spacer(1,12),Paragraph('Individual bank execution evidence',styles['Heading3'])]); fields=['Bank','ISIN','Trade Date','Reporting Date','Settlement Date','Buy/Sell','Quantity','Price','Price Currency','Trade Reference'];story.append(table([fields]+[[t[f] for f in fields] for o in oo for t in o['matches']],[45,100,70,70,75,45,55,60,55,165]));story.append(Paragraph('Settlement dates are bank-reported; independent settlement confirmation is not inferred. Matching uses bank, account, instrument, side and dates, not a shared order ID.',styles['BodyText']));folder=a.output/day;folder.mkdir(parents=True,exist_ok=True);out=folder/f"{account}_Trade_Reconciliation_{day.replace('-', '_')}.pdf";SimpleDocTemplate(str(out),pagesize=landscape(A4),leftMargin=40,rightMargin=40,topMargin=35,bottomMargin=35).build(story)
         if a.archive:
             import shutil
             import time
@@ -154,21 +154,18 @@ def main():
             month_name=month.strftime('%Y-%m-')+'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split()[month.month-1]
             target=a.archive_root/month_name/'Trade Reconciliation'/account
             target.mkdir(parents=True,exist_ok=True)
-            # Keep approved naming convention and never overwrite an archived PDF.
-            while True:
-                dest=target/f"{account}_Trade_Reconciliation_{datetime.now().strftime('%Y_%m_%d_%H.%M.%S')}.pdf"
-                try:
-                    handle=dest.open('xb')
-                except FileExistsError:
-                    time.sleep(1)
-                    continue
-                try:
-                    with handle, out.open('rb') as source:
-                        shutil.copyfileobj(source,handle)
-                except Exception:
-                    dest.unlink(missing_ok=True)
-                    raise
-                break
+            dest=target/f"{account}_Trade_Reconciliation_{day.replace('-', '_')}.pdf"
+            try:
+                handle=dest.open('xb')
+            except FileExistsError:
+                print(day,account,'HOLD — target filename already exists; review required')
+                continue
+            try:
+                with handle, out.open('rb') as source:
+                    shutil.copyfileobj(source,handle)
+            except Exception:
+                dest.unlink(missing_ok=True)
+                raise
             if cache: cache.report(day,account,report_fp,dest)
             print(day,account,'ARCHIVED',dest)
         else:
