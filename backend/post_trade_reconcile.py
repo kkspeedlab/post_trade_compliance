@@ -63,7 +63,7 @@ def main():
     for k,group in groups.items():
         group=sorted(group,key=lambda x:x['day'])
         group_trades=trade_groups.get(k,[])
-        fp=digest(['matching-v2',group,group_trades,{o['order_id']:closures[o['order_id']] for o in group if o['order_id'] in closures}])
+        fp=digest(['matching-v3',group,group_trades,{o['order_id']:closures[o['order_id']] for o in group if o['order_id'] in closures}])
         cached=cache.get(k,fp) if cache else None
         if cached is not None:
             for o,result in zip(group,cached):
@@ -78,11 +78,23 @@ def main():
             next_day=min(later_dates) if later_dates else None
             prior_open=any(x['day']<o['day'] and x.get('status')!='Fully Executed' and not (x['order_id'] in closures and closures[x['order_id']][0]<o['day'] and not x.get('review')) for x in siblings)
             candidates=[(i,t) for i,t in enumerate(group_trades) if (t['Bank'],t['Account'],t['ISIN'],t['Buy/Sell'])==key(o) and o['day']<=str(t['Trade Date'])[:10]<=a.as_of and (next_day is None or str(t['Trade Date'])[:10]<next_day) and str(t['Reporting Date'])[:10]<=a.as_of and i not in used]
-            total=sum(abs(float(t['Quantity'])) for i,t in candidates);o['matches']=[];o['review']=''
+            o['matches']=[];o['review']=''
+            closure=closures.get(o['order_id'])
+            if closure and closure[0]<=a.as_of:
+                candidates=[(i,t) for i,t in candidates if str(t['Trade Date'])[:10]<=closure[0]]
+            # Use whole execution days, not arbitrary ordering within a day.
+            # Stop at exact fulfillment; excess on the completion day is ambiguous.
+            selected=[]; total=0.0
+            for trade_day in sorted({str(t['Trade Date'])[:10] for i,t in candidates}):
+                batch=[(i,t) for i,t in candidates if str(t['Trade Date'])[:10]==trade_day]
+                total+=sum(abs(float(t['Quantity'])) for i,t in batch)
+                selected.extend(batch)
+                if total>=o['quantity']:
+                    break
             if counts[(key(o),o['day'])]>1 or prior_open or total>o['quantity']:
                 o['review']='Ambiguous or excess execution; manual attribution required'
             else:
-                o['matches']=[t for i,t in candidates];used.update(i for i,t in candidates)
+                o['matches']=[t for i,t in selected];used.update(i for i,t in selected)
             o['executed']=sum(abs(float(t['Quantity'])) for t in o['matches']);o['status']='Fully Executed' if o['executed']==o['quantity'] else 'Partially Executed' if o['executed'] else 'Not Executed'
         recalculated+=len(group)
         if cache:
