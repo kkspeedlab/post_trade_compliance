@@ -35,13 +35,13 @@ def read_orders(path):
                 raise ValueError(f'{name} | sheet {s.title} | row {row_number}: Unmapped or missing instrument {instrument!r}; quantity={quantity!r}; side={side!r}')
             yield dict(source_row=row_number,account=account,bank=bank,day=day,source=name,original=d,instrument=instrument,key=key,side=str(d['Side' if u else 'Stex Order Group']).upper(),quantity=float(d['Quantity (shares)' if u else 'Quantity']))
 def main():
-    p=argparse.ArgumentParser();p.add_argument('--orders',nargs='*',type=Path,required=True);p.add_argument('--history',type=Path,required=True);p.add_argument('--output',type=Path,required=True);p.add_argument('--as-of',required=True);p.add_argument('--archive-root',type=Path);p.add_argument('--archive',action='store_true');p.add_argument('--unreadable',action='append',default=[]);a=p.parse_args();a.output.mkdir(parents=True,exist_ok=True)
+    p=argparse.ArgumentParser();p.add_argument('--orders',nargs='*',type=Path,required=True);p.add_argument('--history',type=Path,required=True);p.add_argument('--output',type=Path,required=True);p.add_argument('--as-of',required=True);p.add_argument('--archive-root',type=Path);p.add_argument('--archive',action='store_true');p.add_argument('--unreadable',action='append',default=[]);p.add_argument('--register-only',action='store_true');a=p.parse_args();a.output.mkdir(parents=True,exist_ok=True)
     if a.archive and (not a.archive_root or not a.archive_root.is_dir()):
         p.error('--archive requires an existing archive root')
     orders=[o for f in a.orders for o in read_orders(f)]; rows=iter(load_workbook(a.history,read_only=True,data_only=True)['All Trades'].values); h=next(rows); trades=[dict(zip(h,r)) for r in rows]; used=set(); styles=getSampleStyleSheet(); stamp=datetime.now().strftime('%Y_%m_%d_%H.%M.%S')
     def key(o):return(o['bank'],o['account'],o['key'],o['side'])
     from incremental import Cache, digest
-    cache=Cache(Path('private')/'reconciliation.sqlite3') if a.archive else None
+    cache=Cache(Path('private')/'reconciliation.sqlite3') if (a.archive or a.register_only) else None
     current=cache.validate_workbooks(a.orders) if cache else {}
     for o in orders:
         o['order_id']=digest([o['source'].casefold(),o['account'],o['source_row']])[:24]
@@ -110,6 +110,9 @@ def main():
     if cache:
         cache.save_workbooks(current)
         cache.save_status(orders)
+    if a.register_only:
+        print('REGISTER ONLY — no PDFs published')
+        return
     for day,account in sorted(blocked_reports):
         print(day,account,'HOLD — bank reconciliation deferred; prior registered status preserved')
     def para(v):return Paragraph(escape('' if v is None else str(v)),styles['BodyText'])
@@ -134,6 +137,9 @@ def main():
                 if cache: cache.report(day,account,report_fp,existing)
                 print(day,account,'SKIP — existing archived report:',existing.name)
                 continue
+        if a.archive and cache.db.execute('SELECT 1 FROM report_register WHERE day=? AND account=?',(day,account)).fetchone():
+            print(day,account,'HOLD — existing report differs; review required before replacement')
+            continue
         if a.archive and any(o['status'] not in ('Fully Executed','Manually Closed') for o in oo):
             print(day,account,'DEFER — outstanding or ambiguous orders; use preview mode')
             continue
