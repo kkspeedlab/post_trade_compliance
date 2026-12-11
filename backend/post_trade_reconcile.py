@@ -8,7 +8,7 @@ from reportlab.lib import colors
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.lib.pagesizes import A4,landscape
 from xml.sax.saxutils import escape
-MAP={'UXZ6 INDEX':'ZZ9892006716','UXF7 INDEX':'ZZ9892006748','UXG7 INDEX':'ZZ9892006751'}
+MAP={'UXX6 INDEX':'ZZ9892006715','UXZ6 INDEX':'ZZ9892006716','UXF7 INDEX':'ZZ9892006748','UXG7 INDEX':'ZZ9892006751'}
 def read_orders(path):
     name=path.name; u=name.lower().startswith('eq_upload'); bank='UBS' if u else 'HSBC'
     if not u and not name.lower().startswith('multistextemplate'): raise ValueError(name)
